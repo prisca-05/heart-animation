@@ -1,0 +1,157 @@
+<!DOCTYPE html>
+<html lang="fr">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0"/>
+  <title>Heart Animation</title>
+  <style>
+    * { margin: 0; padding: 0; box-sizing: border-box; }
+    body { background: #000; overflow: hidden; }
+    canvas { display: block; }
+    #label {
+      position: fixed;
+      top: 20px;
+      width: 100%;
+      text-align: center;
+      color: #ff69b4;
+      font-family: 'Georgia', serif;
+      font-size: 2rem;
+      letter-spacing: 0.2em;
+      opacity: 0.85;
+      pointer-events: none;
+    }
+  </style>
+</head>
+<body>
+  <div id="label">♥ Heart Animation</div>
+
+  <!-- Three.js -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- GSAP -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+
+  <script>
+    // ── Scene setup ──────────────────────────────────────────
+    const scene    = new THREE.Scene();
+    const camera   = new THREE.PerspectiveCamera(75, innerWidth / innerHeight, 0.1, 1000);
+    camera.position.z = 300;
+
+    const renderer = new THREE.WebGLRenderer({ antialias: true });
+    renderer.setSize(innerWidth, innerHeight);
+    renderer.setPixelRatio(devicePixelRatio);
+    document.body.appendChild(renderer.domElement);
+
+    // ── Heart shape via parametric equation ──────────────────
+    function heartPoint(t) {
+      // Classic heart parametric: x = 16sin³t, y = 13cos t - 5cos2t - 2cos3t - cos4t
+      const scale = 6;
+      const x = scale * 16 * Math.pow(Math.sin(t), 3);
+      const y = scale * (13 * Math.cos(t) - 5 * Math.cos(2 * t) - 2 * Math.cos(3 * t) - Math.cos(4 * t));
+      return { x, y };
+    }
+
+    // ── Generate target positions on the heart ────────────────
+    const PARTICLE_COUNT = 3000;
+    const targetPositions = [];
+
+    for (let i = 0; i < PARTICLE_COUNT; i++) {
+      const t = (i / PARTICLE_COUNT) * Math.PI * 2;
+      const { x, y } = heartPoint(t);
+      // Spread particles slightly around the curve for a filled look
+      const rx = (Math.random() - 0.5) * 18;
+      const ry = (Math.random() - 0.5) * 18;
+      targetPositions.push(x + rx, y + ry, (Math.random() - 0.5) * 20);
+    }
+
+    // ── BufferGeometry ────────────────────────────────────────
+    const geometry = new THREE.BufferGeometry();
+    const positions = new Float32Array(PARTICLE_COUNT * 3);
+
+    // Start particles scattered in space
+    for (let i = 0; i < PARTICLE_COUNT * 3; i++) {
+      positions[i] = (Math.random() - 0.5) * 600;
+    }
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+
+    // ── Pink particle material ────────────────────────────────
+    const material = new THREE.PointsMaterial({
+      color: 0xff69b4,
+      size: 2.2,
+      sizeAttenuation: true,
+      transparent: true,
+      opacity: 0.85,
+    });
+
+    const points = new THREE.Points(geometry, material);
+    scene.add(points);
+
+    // ── GSAP: animate each particle to its heart position ────
+    const posAttr = geometry.attributes.position;
+
+    for (let i = 0; i < PARTICLE_COUNT; i++) {
+      const idx = i * 3;
+      gsap.to(
+        { x: positions[idx], y: positions[idx + 1], z: positions[idx + 2] },
+        {
+          x: targetPositions[idx],
+          y: targetPositions[idx + 1],
+          z: targetPositions[idx + 2],
+          duration: 2 + Math.random() * 2,          // 2–4 s
+          delay: Math.random() * 1.5,
+          ease: 'power2.inOut',
+          onUpdate: function () {
+            posAttr.array[idx]     = this.targets()[0].x;
+            posAttr.array[idx + 1] = this.targets()[0].y;
+            posAttr.array[idx + 2] = this.targets()[0].z;
+            posAttr.needsUpdate = true;
+          },
+        }
+      );
+    }
+
+    // ── Slow rotation animation ───────────────────────────────
+    gsap.to(points.rotation, {
+      y: Math.PI * 2,
+      duration: 12,
+      repeat: -1,
+      ease: 'none',
+    });
+
+    // ── Pulsing scale (heartbeat) ─────────────────────────────
+    gsap.to(points.scale, {
+      x: 1.08, y: 1.08, z: 1.08,
+      duration: 0.5,
+      yoyo: true,
+      repeat: -1,
+      ease: 'power1.inOut',
+      delay: 3,
+    });
+
+    // ── Render loop ───────────────────────────────────────────
+    function animate() {
+      requestAnimationFrame(animate);
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    // ── Responsive resize ─────────────────────────────────────
+    window.addEventListener('resize', () => {
+      camera.aspect = innerWidth / innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(innerWidth, innerHeight);
+    });
+
+    // ── Mouse interaction: tilt ───────────────────────────────
+    window.addEventListener('mousemove', (e) => {
+      const mx = (e.clientX / innerWidth  - 0.5) * 0.6;
+      const my = (e.clientY / innerHeight - 0.5) * 0.6;
+      gsap.to(points.rotation, {
+        x: -my,
+        duration: 1,
+        ease: 'power2.out',
+        overwrite: 'auto',
+      });
+    });
+  </script>
+</body>
+</html>
